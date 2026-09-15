@@ -8,9 +8,9 @@ The `concur` repository is structured with a progressive, step-by-step learning 
 
 | Directory | Target Complexity | Core Architecture Patterns |
 | :--- | :--- | :--- |
-| **[[01_basic|#1-pure-onboarding-01_basic]]** | 🟢 Beginner | Compares input channel management (`Process`) against the new `ProcessSlice` abstraction. |
-| **[[02_variations|#2-signature-cheat-sheet-02_variations]]** | 🟡 Intermediate | Master reference sheet for matching 12 distinct closure styles and external state dependencies. |
-| **[[03_advanced_pipeline|#3-enterprise-streaming-03_advanced_pipeline]]** | 🔥 Advanced | Multi-stage orchestration transforming static database collections into context-aware streams via `FromSlice`. |
+| **[01_basic](#1-pure-onboarding-01_basic)** | 🟢 Beginner | Compares input channel management (`Process`) against the new `ProcessSlice` abstraction. |
+| **[02_variations](#2-signature-cheat-sheet-02_variations)** | 🟡 Intermediate | Master reference sheet for matching 12 distinct closure styles and external state dependencies. |
+| **[03_advanced_pipeline](#3-enterprise-streaming-03_advanced_pipeline)** | 🔥 Advanced | Multi-stage orchestration transforming static database collections into context-aware streams via `FromSlice`. |
 
 ---
 
