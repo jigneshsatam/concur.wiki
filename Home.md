@@ -10,7 +10,7 @@
 
 ## 🗺️ Navigation Roadmap
 
-- [[Core Engine (`Process`)]]
-- [[Slice Utilities (`ProcessSlice` & `FromSlice`)]]
+- [[Core Engine]]
+- [[Slice Utilities]]
 - [[Error Handling & Strategic Halting]]
 - [[Panic Isolation & Recovery]]
