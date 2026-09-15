@@ -2,7 +2,7 @@
 - [[Home]]
 
 ### 🛠️ Core Guides
-- [[Core Engine (`Process`)]]
+- [[Core Engine]]
 - [[Slice Utilities (`ProcessSlice` & `FromSlice`)]]
 
 ### 🛡️ Resilience & Safety
