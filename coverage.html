@@ -1,0 +1,696 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>concur: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/jigneshsatam/concur/concur.go (95.6%)</option>
+				
+				<option value="file1">github.com/jigneshsatam/concur/examples/01_basic/main.go (0.0%)</option>
+				
+				<option value="file2">github.com/jigneshsatam/concur/examples/02_variations/main.go (0.0%)</option>
+				
+				<option value="file3">github.com/jigneshsatam/concur/examples/03_advanced_pipeline/main.go (0.0%)</option>
+				
+				<option value="file4">github.com/jigneshsatam/concur/examples/main.go (0.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package concur
+
+import (
+        "context"
+        "fmt"
+        "sync"
+)
+
+// Result wraps the fanned-in worker output data and its error state.
+type Result[Out any] struct {
+        Value Out
+        Err   error
+}
+
+// Options configures the operational pipeline behavior.
+type Options struct {
+        // Workers sets the maximum size of the execution goroutine pool.
+        // If left at 0, it defaults to 4 workers.
+        Workers int
+
+        // If true, the first error (or panic) halts the entire pipeline instantly.
+        // If false, errored items pass through, and processing continues.
+        StopOnError bool
+}
+
+// WorkerFunc accepts a context and an input item, returning a result and an error.
+type WorkerFunc[In any, Out any] func(ctx context.Context, item In) (Out, error)
+
+// Process runs a pool of workers to concurrently process data using the provided options.
+func Process[In any, Out any](
+        ctx context.Context,
+        in &lt;-chan In,
+        opts Options,
+        workerFn WorkerFunc[In, Out],
+) &lt;-chan Result[Out] <span class="cov8" title="1">{
+        // Create a cancelable child context triggered if StopOnError is true
+        pipelineCtx, cancelPipeline := context.WithCancel(ctx)
+
+        // Fallback safely to a baseline default pool size of 4 workers
+        if opts.Workers &lt;= 0 </span><span class="cov8" title="1">{
+                opts.Workers = 4
+        }</span>
+
+        // Buffer the output channel by the worker count to guarantee short-circuiting without deadlocks
+        <span class="cov8" title="1">out := make(chan Result[Out], opts.Workers)
+        var wg sync.WaitGroup
+
+        // 1. FAN-OUT: Distribute pool workloads to multiple worker goroutines
+        for i := 0; i &lt; opts.Workers; i++ </span><span class="cov8" title="1">{
+                wg.Add(1)
+                go func() </span><span class="cov8" title="1">{
+                        defer wg.Done()
+                        for </span><span class="cov8" title="1">{
+                                select </span>{
+                                case &lt;-pipelineCtx.Done():<span class="cov0" title="0">
+                                        return</span> // Gracefully exit if pipeline is canceled elsewhere
+                                case item, ok := &lt;-in:<span class="cov8" title="1">
+                                        if !ok </span><span class="cov8" title="1">{
+                                                return // Input queue completely exhausted
+                                        }</span>
+
+                                        // Execute business logic with panic recovery shielding
+                                        <span class="cov8" title="1">var val Out
+                                        var err error
+
+                                        func() </span><span class="cov8" title="1">{
+                                                defer func() </span><span class="cov8" title="1">{
+                                                        if r := recover(); r != nil </span><span class="cov8" title="1">{
+                                                                // Convert the panic interface into a clean standard error
+                                                                err = fmt.Errorf("worker panicked: %v", r)
+                                                        }</span>
+                                                }()
+                                                <span class="cov8" title="1">val, err = workerFn(pipelineCtx, item)</span>
+                                        }()
+
+                                        <span class="cov8" title="1">res := Result[Out]{Value: val, Err: err}
+
+                                        select </span>{
+                                        case &lt;-pipelineCtx.Done():<span class="cov0" title="0">
+                                                return</span>
+                                        case out &lt;- res:<span class="cov8" title="1"> // Send the result to fanned-in output
+                                                // If an error or panic happened and StopOnError is true, halt the world
+                                                if err != nil &amp;&amp; opts.StopOnError </span><span class="cov8" title="1">{
+                                                        cancelPipeline()
+                                                        return
+                                                }</span>
+                                        }
+                                }
+                        }
+                }()
+        }
+
+        // 2. FAN-IN: Wait for all workers to shut down, clean up context, then close output
+        <span class="cov8" title="1">go func() </span><span class="cov8" title="1">{
+                wg.Wait()
+                cancelPipeline()
+                close(out)
+        }</span>()
+
+        <span class="cov8" title="1">return out</span>
+}
+
+// FromSlice safely converts a slice into a read-only channel asynchronously.
+// The channel closes automatically when all items are sent or if the context is cancelled.
+func FromSlice[T any](ctx context.Context, slice []T, bufferSize int) &lt;-chan T <span class="cov8" title="1">{
+        out := make(chan T, bufferSize)
+
+        go func() </span><span class="cov8" title="1">{
+                defer close(out)
+                for _, item := range slice </span><span class="cov8" title="1">{
+                        select </span>{
+                        case &lt;-ctx.Done():<span class="cov8" title="1">
+                                return</span>
+                        case out &lt;- item:<span class="cov8" title="1"></span>
+                        }
+                }
+        }()
+
+        <span class="cov8" title="1">return out</span>
+}
+
+// ProcessSlice accepts a raw slice, wraps it using FromSlice, and feeds it
+// directly into the core Process runner.
+func ProcessSlice[In any, Out any](
+        ctx context.Context,
+        inputSlice []In,
+        opts Options,
+        workerFunc func(context.Context, In) (Out, error),
+) &lt;-chan Result[Out] <span class="cov8" title="1">{
+
+        // If the slice is completely empty, short-circuit immediately
+        // to avoid spinning up unnecessary background threads.
+        if len(inputSlice) == 0 </span><span class="cov8" title="1">{
+                out := make(chan Result[Out])
+                close(out)
+                return out
+        }</span>
+
+        // Clean code reuse: Convert the slice to an asynchronous channel stream.
+        // We set the buffer size equal to the slice length for optimal throughput.
+        <span class="cov8" title="1">inputChan := FromSlice(ctx, inputSlice, len(inputSlice))
+
+        // Pass the converted channel directly into your core Process logic!
+        return Process(ctx, inputChan, opts, workerFunc)</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package main
+
+import (
+        "context"
+        "fmt"
+        "time"
+
+        "github.com/jigneshsatam/concur"
+)
+
+// SquareNumber is a simple, decoupled pure function
+func SquareNumber(n int) int <span class="cov0" title="0">{
+        return n * n
+}</span>
+
+func main() <span class="cov0" title="0">{
+        ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+        defer cancel()
+
+        opts := concur.Options{Workers: 3, StopOnError: true}
+        numbers := []int{1, 2, 3, 4, 5}
+
+        // ---------------------------------------------------------
+        // APPROACH A: The Traditional Way (Channels)
+        // ---------------------------------------------------------
+        fmt.Println("--- Approach A: Standard Input Channels ---")
+
+        inChan := make(chan int, len(numbers))
+        for _, n := range numbers </span><span class="cov0" title="0">{
+                inChan &lt;- n
+        }</span>
+        <span class="cov0" title="0">close(inChan)
+
+        resChanA := concur.Process(ctx, inChan, opts, func(ctx context.Context, n int) (int, error) </span><span class="cov0" title="0">{
+                result := SquareNumber(n)
+                return result, nil
+        }</span>)
+
+        <span class="cov0" title="0">for res := range resChanA </span><span class="cov0" title="0">{
+                if res.Err == nil </span><span class="cov0" title="0">{
+                        fmt.Printf("Channel Result: %d\n", res.Value)
+                }</span>
+        }
+
+        // ---------------------------------------------------------
+        // APPROACH B: The Modern Way (New ProcessSlice Feature)
+        // ---------------------------------------------------------
+        <span class="cov0" title="0">fmt.Println("\n--- Approach B: Zero-Boilerplate ProcessSlice ---")
+
+        // No channel declaration, no manual seeding, no manual closing!
+        resChanB := concur.ProcessSlice(ctx, numbers, opts, func(ctx context.Context, n int) (int, error) </span><span class="cov0" title="0">{
+                result := SquareNumber(n)
+                return result, nil
+        }</span>)
+
+        <span class="cov0" title="0">for res := range resChanB </span><span class="cov0" title="0">{
+                if res.Err == nil </span><span class="cov0" title="0">{
+                        fmt.Printf("Slice Result: %d\n", res.Value)
+                }</span>
+        }
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package main
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        "log"
+        "time"
+
+        "github.com/jigneshsatam/concur"
+)
+
+type empty struct{}
+
+func main() <span class="cov0" title="0">{
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        defer cancel()
+
+        opts := concur.Options{
+                Workers:     3,
+                StopOnError: false,
+        }
+
+        fmt.Println("🚀 Executing all 12 Closure Signatures Reference Matrix...")
+        runGroup1(ctx, opts)
+        runGroup2(ctx, opts)
+        runGroup3(ctx, opts)
+}</span>
+
+// ============================================================================
+// GROUP 1: Functions accepting both Context and Item -&gt; func(ctx, In)
+// ============================================================================
+func runGroup1(ctx context.Context, opts concur.Options) <span class="cov0" title="0">{
+        fmt.Println("\n--- Group 1: (Context, Item) Signatures ---")
+
+        // 1. Signature: func(ctx, In) (Out, error)
+        in1 := makeChan(10)
+        out1 := concur.Process(ctx, in1, opts, func(ctx context.Context, item int) (string, error) </span><span class="cov0" title="0">{
+                return fmt.Sprintf("G1-P1-%d", item), nil
+        }</span>)
+        <span class="cov0" title="0">drainStream("1. Full Match", out1)
+
+        // 2. Signature: func(ctx, In) Out
+        in2 := []int{1, 2, 3, 4, 5}
+        out2 := concur.ProcessSlice(ctx, in2, opts, func(ctx context.Context, item int) (string, error) </span><span class="cov0" title="0">{
+                return fmt.Sprintf("G1-P2-%d", item), nil
+        }</span>)
+        <span class="cov0" title="0">drainStream("2. No Error Return", out2)
+
+        // 3. Signature: func(ctx, In) error
+        in3 := makeChan(10)
+        out3 := concur.Process(ctx, in3, opts, func(ctx context.Context, item int) (empty, error) </span><span class="cov0" title="0">{
+                var err error
+                if item == 10 </span><span class="cov0" title="0">{
+                        err = errors.New("G1-P3-triggered-error")
+                }</span>
+                <span class="cov0" title="0">return empty{}, err</span>
+        })
+        <span class="cov0" title="0">drainStream("3. Side-Effect with Error", out3)
+
+        // 4. Signature: func(ctx, In)
+        in4 := makeChan(10)
+        out4 := concur.Process(ctx, in4, opts, func(ctx context.Context, item int) (empty, error) </span><span class="cov0" title="0">{
+                _ = item
+                return empty{}, nil
+        }</span>)
+        <span class="cov0" title="0">drainStream("4. Pure Side-Effect", out4)</span>
+}
+
+// ============================================================================
+// GROUP 2: Functions accepting Item only -&gt; func(item)
+// ============================================================================
+func runGroup2(ctx context.Context, opts concur.Options) <span class="cov0" title="0">{
+        fmt.Println("\n--- Group 2: (Item Only) Signatures ---")
+
+        // 5. Signature: func(In) (Out, error)
+        in5 := []int{20}
+        out5 := concur.ProcessSlice(ctx, in5, opts, func(ctx context.Context, item int) (string, error) </span><span class="cov0" title="0">{
+                return fmt.Sprintf("G2-P5-%d", item), nil
+        }</span>)
+        <span class="cov0" title="0">drainStream("5. Standard Go Return", out5)
+
+        // 6. Signature: func(In) Out
+        in6 := makeChan(20)
+        out6 := concur.Process(ctx, in6, opts, func(ctx context.Context, item int) (string, error) </span><span class="cov0" title="0">{
+                return fmt.Sprintf("G2-P6-%d", item), nil
+        }</span>)
+        <span class="cov0" title="0">drainStream("6. Pure Mapping Transform", out6)
+
+        // 7. Signature: func(In) error
+        in7 := makeChan(20)
+        out7 := concur.Process(ctx, in7, opts, func(ctx context.Context, item int) (empty, error) </span><span class="cov0" title="0">{
+                return empty{}, nil
+        }</span>)
+        <span class="cov0" title="0">drainStream("7. Item Side-Effect with Error", out7)
+
+        // 8. Signature: func(In)
+        in8 := makeChan(20)
+        out8 := concur.Process(ctx, in8, opts, func(ctx context.Context, item int) (empty, error) </span><span class="cov0" title="0">{
+                log.Printf("[Log Side Effect] Processing item: %d", item)
+                return empty{}, nil
+        }</span>)
+        <span class="cov0" title="0">drainStream("8. Local Pure Side-Effect", out8)</span>
+}
+
+// ============================================================================
+// GROUP 3: Standalone background tasks -&gt; func()
+// ============================================================================
+func runGroup3(ctx context.Context, opts concur.Options) <span class="cov0" title="0">{
+        fmt.Println("\n--- Group 3: (No Parameters) Background Signatures ---")
+
+        // 9. Signature: func() (Out, error)
+        in9 := makeChan(1)
+        out9 := concur.Process(ctx, in9, opts, func(ctx context.Context, _ int) (string, error) </span><span class="cov0" title="0">{
+                return "G3-P9-Static-Data", nil
+        }</span>)
+        <span class="cov0" title="0">drainStream("9. Task with Result and Error", out9)
+
+        // 10. Signature: func() Out
+        in10 := makeChan(1)
+        out10 := concur.Process(ctx, in10, opts, func(ctx context.Context, _ int) (string, error) </span><span class="cov0" title="0">{
+                return "G3-P10-Generated", nil
+        }</span>)
+        <span class="cov0" title="0">drainStream("10. Task with Result Only", out10)
+
+        // 11. Signature: func() error
+        in11 := makeChan(1)
+        out11 := concur.Process(ctx, in11, opts, func(ctx context.Context, _ int) (empty, error) </span><span class="cov0" title="0">{
+                return empty{}, errors.New("G3-P11-failure")
+        }</span>)
+        <span class="cov0" title="0">drainStream("11. Task with Error Only", out11)
+
+        // 12. Signature: func()
+        in12 := makeChan(1)
+        out12 := concur.Process(ctx, in12, opts, func(ctx context.Context, _ int) (empty, error) </span><span class="cov0" title="0">{
+                return empty{}, nil
+        }</span>)
+        <span class="cov0" title="0">drainStream("12. Pure Standalone Job", out12)
+
+        // =========================================================================
+        // BONUS: Slice-Based Adaptive Patterns
+        // =========================================================================
+        // Both ProcessSlice and FromSlice natively inherit the exact same execution model
+        // since they use the same underlying generic core engine.
+        fmt.Println("\n--- Evaluating Slice-Based Adaptive Closures ---")
+
+        type DB struct{}
+        mockClientDB := &amp;DB{}
+
+        // Define some dummy structures to support our various signatures
+        type DataIn struct{ ID int }
+        type DataOut struct{ Val string }
+
+        staticData := []DataIn{{ID: 201}, {ID: 202}, {ID: 203}}
+
+        // Pattern A: ProcessSlice adapting a legacy non-standard function (No Context/No Error)
+        legacyFunc := func(in DataIn) DataOut </span><span class="cov0" title="0">{
+                return DataOut{Val: fmt.Sprintf("Slice-Legacy-%d", in.ID)}
+        }</span>
+
+        <span class="cov0" title="0">sliceStream := concur.ProcessSlice(ctx, staticData, opts, func(_ context.Context, in DataIn) (DataOut, error) </span><span class="cov0" title="0">{
+                // Closure handles normalization step smoothly
+                return legacyFunc(in), nil
+        }</span>)
+
+        <span class="cov0" title="0">for r := range sliceStream </span><span class="cov0" title="0">{
+                if r.Err == nil </span><span class="cov0" title="0">{
+                        fmt.Printf("[ProcessSlice Adapter Output]: %s\n", r.Value.Val)
+                }</span>
+        }
+
+        // Pattern B: FromSlice converting data into streams that accept heavy dependencies
+        <span class="cov0" title="0">streamChan := concur.FromSlice(ctx, staticData, len(staticData))
+
+        dependentStream := concur.Process(ctx, streamChan, opts, func(c context.Context, in DataIn) (bool, error) </span><span class="cov0" title="0">{
+                // Complete lexical closure access to 'mockClientDB'
+                _ = mockClientDB
+                return true, nil
+        }</span>)
+
+        <span class="cov0" title="0">for r := range dependentStream </span><span class="cov0" title="0">{
+                _ = r.Value
+        }</span>
+
+        <span class="cov0" title="0">fmt.Println("✨ Reference execution finalized successfully!")</span>
+
+}
+
+func makeChan(val int) chan int <span class="cov0" title="0">{
+        ch := make(chan int, 1)
+        ch &lt;- val
+        close(ch)
+        return ch
+}</span>
+
+func drainStream[T any](label string, stream &lt;-chan concur.Result[T]) <span class="cov0" title="0">{
+        for res := range stream </span><span class="cov0" title="0">{
+                if res.Err != nil </span><span class="cov0" title="0">{
+                        fmt.Printf("  [💥 %s Result]: Failed with error: %v\n", label, res.Err)
+                        continue</span>
+                }
+                <span class="cov0" title="0">fmt.Printf("  [🎯 %s Result]: Extracted: %v\n", label, res.Value)</span>
+        }
+}
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package main
+
+import (
+        "context"
+        "fmt"
+        "strings"
+        "time"
+
+        "github.com/jigneshsatam/concur"
+)
+
+// Stage 1 structures: Raw text ingestion
+type RawText struct {
+        ID        int
+        Paragraph string
+}
+
+type TokenizedText struct {
+        ID    int
+        Words []string
+}
+
+// Stage 2 structures: Analytics generation
+type WordCountResult struct {
+        ID        int
+        UniqueQty int
+}
+
+func main() <span class="cov0" title="0">{
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        defer cancel()
+
+        // 1. Setup Data Feed
+        rawTextSlice := []RawText{
+                RawText{ID: 1, Paragraph: "Go concurrency pipelines are fast and type-safe."},
+                RawText{ID: 2, Paragraph: "Fan-out distributes workloads cleanly across pools."},
+                RawText{ID: 3, Paragraph: "Avoid memory leaks by closing your channels safely."},
+        }
+
+        // ============================================================================
+        // STAGE 1: Parallel Ingestion &amp; Tokenization (4 Workers)
+        // ============================================================================
+        stage1Opts := concur.Options{Workers: 4, StopOnError: true}
+
+        stage1Stream := concur.ProcessSlice(ctx, rawTextSlice, stage1Opts, func(ctx context.Context, item RawText) (TokenizedText, error) </span><span class="cov0" title="0">{
+                // Simulate computation/string parsing latency
+                time.Sleep(10 * time.Millisecond)
+
+                words := strings.Fields(strings.ToLower(item.Paragraph))
+                return TokenizedText{ID: item.ID, Words: words}, nil
+        }</span>)
+
+        // ============================================================================
+        // STREAM BRIDGE: Decouples Stage 1 and Stage 2 safely
+        // ============================================================================
+        <span class="cov0" title="0">stage2InputChan := make(chan TokenizedText, 4)
+
+        go func() </span><span class="cov0" title="0">{
+                defer close(stage2InputChan)
+                for res := range stage1Stream </span><span class="cov0" title="0">{
+                        if res.Err != nil </span><span class="cov0" title="0">{
+                                fmt.Printf("[Pipeline Alert] Skipping item due to Stage 1 Error: %v\n", res.Err)
+                                continue</span>
+                        }
+
+                        // Forward clean output value straight into Stage 2's feed
+                        <span class="cov0" title="0">select </span>{
+                        case &lt;-ctx.Done():<span class="cov0" title="0">
+                                return</span>
+                        case stage2InputChan &lt;- res.Value:<span class="cov0" title="0"></span>
+                        }
+                }
+        }()
+
+        // ============================================================================
+        // STAGE 2: Parallel Analytics / Heavy Calculations (2 Workers)
+        // ============================================================================
+        <span class="cov0" title="0">stage2Opts := concur.Options{Workers: 2, StopOnError: false}
+
+        finalOutputStream := concur.Process(ctx, stage2InputChan, stage2Opts, func(ctx context.Context, item TokenizedText) (WordCountResult, error) </span><span class="cov0" title="0">{
+                // Simulate database lookup / analytics tracking overhead
+                time.Sleep(20 * time.Millisecond)
+
+                // Deduplicate and count unique words
+                uniqueMap := make(map[string]bool)
+                for _, w := range item.Words </span><span class="cov0" title="0">{
+                        // Strip common punctuation marks
+                        w = strings.Trim(w, ".,!?;:")
+                        if w != "" </span><span class="cov0" title="0">{
+                                uniqueMap[w] = true
+                        }</span>
+                }
+
+                <span class="cov0" title="0">return WordCountResult{ID: item.ID, UniqueQty: len(uniqueMap)}, nil</span>
+        })
+
+        // ============================================================================
+        // CONSUMER: Process final streaming calculations cleanly
+        // ============================================================================
+        <span class="cov0" title="0">fmt.Println("🚀 Streaming Multi-Stage Concurrency Pipeline started...")
+
+        for finalResult := range finalOutputStream </span><span class="cov0" title="0">{
+                if finalResult.Err != nil </span><span class="cov0" title="0">{
+                        fmt.Printf("[❌ Stage 2 Failure]: %v\n", finalResult.Err)
+                        continue</span>
+                }
+
+                <span class="cov0" title="0">res := finalResult.Value
+                fmt.Printf("[✅ Pipeline Complete] Job ID: %d | Found %d unique processed terms.\n", res.ID, res.UniqueQty)</span>
+        }
+
+        <span class="cov0" title="0">fmt.Println("🏁 All streaming stages completed successfully without leaks!")</span>
+}
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">package main
+
+import (
+        "context"
+        "errors"
+        "fmt"
+
+        "github.com/jigneshsatam/concur"
+)
+
+// Wrap your multiple function input arguments
+type ProcessInput struct {
+        TaskID   int
+        TargetIP string
+}
+
+// Wrap your multiple function return values
+type ProcessOutput struct {
+        BytesWritten int
+        IsVerified   bool
+}
+
+func main() <span class="cov0" title="0">{
+        ctx := context.Background()
+
+        inputArray := []ProcessInput{
+                ProcessInput{TaskID: 1, TargetIP: "192.168.1.5"},
+                ProcessInput{TaskID: 2, TargetIP: "10.0.0.1"}, // Malformed error item
+                ProcessInput{TaskID: 3, TargetIP: "192.168.1.9"},
+        }
+
+        // 1. Configure behavior (0 workers automatically defaults to 4)
+        opts := concur.Options{
+                Workers:     4,
+                StopOnError: false, // Continue executing the queue if an item errors out
+        }
+
+        // 2. Fire up the fanned-out pool using a Closure Adapter
+        resultsStream := concur.ProcessSlice(ctx, inputArray, opts, func(ctx context.Context, item ProcessInput) (ProcessOutput, error) </span><span class="cov0" title="0">{
+                if item.TargetIP == "10.0.0.1" </span><span class="cov0" title="0">{
+                        return ProcessOutput{}, errors.New("network routing rejection")
+                }</span>
+                <span class="cov0" title="0">return ProcessOutput{BytesWritten: 128, IsVerified: true}, nil</span>
+        })
+
+        // 4. Consume fanned-in aggregated results natively
+        <span class="cov0" title="0">for res := range resultsStream </span><span class="cov0" title="0">{
+                if res.Err != nil </span><span class="cov0" title="0">{
+                        fmt.Printf("[❌ Error/Panic Caught]: %v\n", res.Err)
+                        continue</span>
+                }
+                <span class="cov0" title="0">fmt.Printf("[✅ Success] Bytes: %d | Validated: %t\n", res.Value.BytesWritten, res.Value.IsVerified)</span>
+        }
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
