@@ -13,4 +13,4 @@
 - [[Core Engine]]
 - [[Slice Utilities]]
 - [[Error Handling & Strategic Halting]]
-- [[Panic Isolation]]
+- [[Panic Isolation & Recovery]]
