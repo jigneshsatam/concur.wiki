@@ -3,7 +3,7 @@
 
 ### 🛠️ Core Guides
 - [[Core Engine]]
-- [[Slice Utilities (`ProcessSlice` & `FromSlice`)]]
+- [[Slice Utilities]]
 
 ### 🛡️ Resilience & Safety
 - [[Error Handling & Strategic Halting]]
